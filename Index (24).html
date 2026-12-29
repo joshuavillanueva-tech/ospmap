@@ -1,0 +1,1664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Server Room Equipment & Power Distribution Monitor</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .status-badge-dc { background-color: #cff4fc; color: #055160; border: 1px solid #9eeaf9; font-weight: 700; }
+        .status-badge-ac { background-color: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; font-weight: 700; }
+        .status-badge-dual { background-color: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; font-weight: 700; }
+        .status-badge-dc-only { background-color: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-weight: 600; }
+        .status-badge-ac-only { background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-weight: 600; }
+        .status-badge-down { background-color: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; font-weight: 700; }
+        .bg-single-power-highlight { background-color: #fef9c3 !important; color: #713f12 !important; font-weight: 700 !important; }
+
+        /* Flowing Dash Lines for Diagram */
+        .flow-line {
+            stroke-dasharray: 8, 8;
+            animation: flow 1s linear infinite;
+        }
+        .flow-line-reverse {
+            stroke-dasharray: 8, 8;
+            animation: flow-reverse 1s linear infinite;
+        }
+
+        @keyframes flow {
+            from { stroke-dashoffset: 16; }
+            to { stroke-dashoffset: 0; }
+        }
+        @keyframes flow-reverse {
+            from { stroke-dashoffset: 0; }
+            to { stroke-dashoffset: 16; }
+        }
+
+        .diagram-container {
+            position: relative;
+            width: 100%;
+            height: calc(100vh - 280px);
+            min-height: 550px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans">
+
+    <!-- Header -->
+    <header class="bg-slate-800 border-b border-slate-700 sticky top-0 z-30 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+            <div class="flex items-center gap-3 shrink-0">
+                <div class="p-2 bg-indigo-600 rounded-lg shadow-lg">
+                    <i data-lucide="server" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-white">Server Room Monitor & Diagram</h1>
+                    <p class="text-xs text-slate-400">by Joshua created in google script</p>
+                </div>
+            </div>
+
+            <!-- Single-Line Tab Navigation Buttons -->
+            <div class="flex items-center bg-slate-900 p-1 rounded-lg border border-slate-700 gap-1 overflow-x-auto whitespace-nowrap shrink-0">
+                <button id="tab-btn-equipment" onclick="switchTab('equipment')" class="px-3.5 py-1.5 rounded-md text-xs font-semibold transition bg-indigo-600 text-white shadow shrink-0">
+                    <i data-lucide="list-tree" class="w-3.5 h-3.5 inline mr-1"></i> Equipment Monitor
+                </button>
+                <button id="tab-btn-diagram" onclick="switchTab('diagram')" class="px-3.5 py-1.5 rounded-md text-xs font-semibold transition text-slate-400 hover:text-white shrink-0">
+                    <i class="fa-solid fa-bolt inline mr-1 text-amber-400"></i> Power Source Diagram
+                </button>
+                <button id="tab-btn-dc-server" onclick="switchTab('dc-server')" class="px-3.5 py-1.5 rounded-md text-xs font-semibold transition text-slate-400 hover:text-white shrink-0">
+                    <i class="fa-solid fa-database inline mr-1 text-cyan-400"></i> DC Server
+                </button>
+            </div>
+            
+            <!-- Controls & Export -->
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button id="addEquipmentBtn" onclick="handleAddEquipmentButtonClick()" class="flex items-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium px-3 py-1.5 rounded-md transition shadow">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Add Equipment
+                </button>
+                <button id="syncSheetsBtn" onclick="handleSyncSheetsButtonClick()" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium px-3 py-1.5 rounded-md transition shadow">
+                    <i data-lucide="refresh-cw" class="w-4 h-4" id="refreshIcon"></i> Sync Sheets
+                </button>
+                <button id="updateSheetBtn" onclick="handleUpdateButtonClick()" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-3 py-1.5 rounded-md transition shadow">
+                    <i data-lucide="save" class="w-4 h-4" id="updateIcon"></i> Update
+                </button>
+                <button onclick="exportCSV()" class="flex items-center gap-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-medium px-3 py-1.5 rounded-md transition border border-slate-600">
+                    <i data-lucide="download" class="w-4 h-4"></i> Export CSV
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- ==================== TAB 1: EQUIPMENT MONITOR ==================== -->
+        <div id="tab-content-equipment" class="space-y-6">
+            <!-- Metrics Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Equipment</p>
+                    <p id="statTotal" class="text-2xl font-extrabold text-white mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">DC Dual (Subrack A+B)</p>
+                    <p id="statDC" class="text-2xl font-extrabold text-cyan-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">AC Dual (UPS 1+2)</p>
+                    <p id="statAC" class="text-2xl font-extrabold text-emerald-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">DUAL AC/DC</p>
+                    <p id="statDual" class="text-2xl font-extrabold text-indigo-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Single Feed (AC/DC)</p>
+                    <p id="statSingle" class="text-2xl font-extrabold text-amber-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">System Down</p>
+                    <p id="statDown" class="text-2xl font-extrabold text-red-500 mt-1">0</p>
+                </div>
+            </div>
+
+            <!-- Power Source Shutdown / Simulation Bar -->
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                    <i data-lucide="power" class="w-4 h-4 text-rose-400"></i> Power Source Breakers (Shutdown Test):
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button id="pwr-btn-ups1" onclick="togglePowerSource('ups1')" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-2 transition bg-emerald-950/50 border-emerald-500 text-emerald-300 hover:bg-emerald-900/60">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>UPS 1: ONLINE</span>
+                    </button>
+
+                    <button id="pwr-btn-ups2" onclick="togglePowerSource('ups2')" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-2 transition bg-emerald-950/50 border-emerald-500 text-emerald-300 hover:bg-emerald-900/60">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>UPS 2: ONLINE</span>
+                    </button>
+
+                    <button id="pwr-btn-dcSubrackA" onclick="togglePowerSource('dcSubrackA')" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-2 transition bg-cyan-950/50 border-cyan-500 text-cyan-300 hover:bg-cyan-900/60">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                        <span>SUBRACK A: ONLINE</span>
+                    </button>
+
+                    <button id="pwr-btn-dcSubrackB" onclick="togglePowerSource('dcSubrackB')" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-2 transition bg-cyan-950/50 border-cyan-500 text-cyan-300 hover:bg-cyan-900/60">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                        <span>SUBRACK B: ONLINE</span>
+                    </button>
+
+                    <button onclick="resetAllPowerSources()" class="px-3.5 py-1.5 rounded-lg border border-slate-600 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Restore All
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filters & Search Bar -->
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between">
+                <div class="relative w-full sm:w-80">
+                    <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input type="text" id="searchInput" oninput="renderTable()" placeholder="Search equipment..." class="w-full pl-9 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition">
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                    <select id="filterStatus" onchange="renderTable()" class="bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 px-3 py-2 focus:outline-none focus:border-indigo-500">
+                        <option value="ALL">All Statuses</option>
+                        <option value="DC Dual">DC Dual (Subrack A & B)</option>
+                        <option value="AC Dual">AC Dual (UPS 1 & 2)</option>
+                        <option value="DUAL AC/DC">DUAL AC/DC (AC + DC)</option>
+                        <option value="DC Only">DC Only (Single Subrack)</option>
+                        <option value="AC Only">AC Only (Single UPS)</option>
+                        <option value="System Down">System Down (0 Feeds)</option>
+                    </select>
+
+                    <select id="filterSource" onchange="renderTable()" class="bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 px-3 py-2 focus:outline-none focus:border-indigo-500">
+                        <option value="ALL">All Power Feeds</option>
+                        <option value="ups1">UPS 1</option>
+                        <option value="ups2">UPS 2</option>
+                        <option value="dcSubrackA">DC Subrack A</option>
+                        <option value="dcSubrackB">DC Subrack B</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Equipment Data Table -->
+            <div class="bg-slate-800 rounded-xl border border-slate-700 shadow-md overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead>
+                            <tr class="bg-slate-950/60 border-b border-slate-700 text-slate-400 uppercase text-xs tracking-wider">
+                                <th class="py-3 px-4 font-semibold">Equipment Name</th>
+                                <th id="th-ups1" class="py-3 px-3 font-semibold text-center border-l border-slate-700/60">UPS 1</th>
+                                <th id="th-ups2" class="py-3 px-3 font-semibold text-center border-l border-slate-700/60">UPS 2</th>
+                                <th id="th-dcSubrackA" class="py-3 px-3 font-semibold text-center border-l border-slate-700/60">DC Subrack A</th>
+                                <th id="th-dcSubrackB" class="py-3 px-3 font-semibold text-center border-l border-slate-700/60">DC Subrack B</th>
+                                <th class="py-3 px-4 font-semibold text-center border-l border-slate-700/60">Status</th>
+                                <th class="py-3 px-4 font-semibold text-right">Delete</th>
+                            </tr>
+                        </thead>
+                        <tbody id="equipmentTableBody" class="divide-y divide-slate-700/50">
+                            <!-- Rendered dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="loadingSpinner" class="p-8 text-center text-slate-400">
+                    <i data-lucide="loader-2" class="w-8 h-8 animate-spin mx-auto mb-2 text-indigo-400"></i>
+                    Loading live data from Google Sheet...
+                </div>
+                <div id="noResults" class="hidden p-8 text-center text-slate-500">
+                    No matching equipment records found.
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== TAB 2: POWER SOURCE DIAGRAM ==================== -->
+        <div id="tab-content-diagram" class="hidden space-y-4">
+            
+            <!-- Controls Bar + Diagram Mode Switcher -->
+            <div id="diagramControlsBar" class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap gap-4 items-center justify-between">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-red-500"></i> Circuit Controls:
+                    </div>
+                    <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800">
+                        <button id="diag-subview-main" onclick="switchDiagramSubview('main')" class="px-3 py-1 rounded text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 transition">
+                            Main Power Diagram
+                        </button>
+                        <button id="diag-subview-dc" onclick="switchDiagramSubview('dc')" class="px-3 py-1 rounded text-xs font-semibold text-slate-400 hover:text-cyan-300 transition">
+                            DC Server Diagram (PPS / Line / Rack)
+                        </button>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <button id="toggle-grid" onclick="toggleDiagSource('grid')" class="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition bg-emerald-950/40 border-emerald-500 text-emerald-400">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>GRID: ON</span>
+                    </button>
+
+                    <button id="toggle-genset" onclick="toggleDiagSource('genset')" class="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition bg-slate-900 border-slate-700 text-slate-400">
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+                        <span>GENSET: OFF</span>
+                    </button>
+
+                    <button id="toggle-solar" onclick="toggleDiagSource('solar')" class="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition bg-amber-950/40 border-amber-500 text-amber-400">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span>SOLAR: ACTIVE</span>
+                    </button>
+
+                    <button id="toggle-inverter" onclick="toggleDiagSource('inverter')" class="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition bg-emerald-950/40 border-emerald-500 text-emerald-400">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                        <span>INVERTERS: ON</span>
+                    </button>
+
+                    <button id="toggle-ups1" onclick="toggleDiagSource('ups1')" class="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition bg-emerald-950/40 border-emerald-500 text-emerald-400">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                        <span>UPS 1: ON</span>
+                    </button>
+
+                    <button id="toggle-ups2" onclick="toggleDiagSource('ups2')" class="px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition bg-emerald-950/40 border-emerald-500 text-emerald-400">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                        <span>UPS 2: ON</span>
+                    </button>
+
+                    <button id="resetDiagBtn" onclick="resetDiagSystem()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold px-3 py-1.5 rounded-lg transition border border-slate-700">
+                        <i class="fa-solid fa-rotate-left mr-1"></i> Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- Main Power Diagram Canvas -->
+            <div id="diag-panel-main" class="diagram-container bg-slate-950 border border-slate-800 relative">
+                <svg id="power-diagram" class="w-full h-full" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid meet">
+                    <rect x="0" y="0" width="320" height="600" fill="#a4d7ff" />
+                    <rect x="320" y="0" width="880" height="600" fill="#b9f3d6" />
+                    <line x1="320" y1="0" x2="320" y2="600" stroke="#8b5cf6" stroke-width="2" />
+
+                    <!-- BASE CONNECTIONS -->
+                    <line x1="40" y1="285" x2="455" y2="285" stroke="#ef4444" stroke-width="4" />
+                    <line id="flow-outlets-red" x1="40" y1="285" x2="455" y2="285" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+                    
+                    <line x1="40" y1="295" x2="570" y2="295" stroke="#22c55e" stroke-width="4" />
+                    <line id="flow-outlets-green" x1="40" y1="295" x2="570" y2="295" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+
+                    <path id="line-genset" d="M 455 350 L 455 285" stroke="#ef4444" stroke-width="4" fill="none" />
+                    <path id="flow-genset" d="M 455 350 L 455 285" stroke="#ffffff" stroke-width="2" fill="none" class="flow-line-reverse" />
+
+                    <line x1="340" y1="285" x2="345" y2="310" stroke="#ef4444" stroke-width="4" />
+                    <line x1="345" y1="340" x2="345" y2="365" stroke="#ef4444" stroke-width="4" />
+                    <line x1="280" y1="395" x2="320" y2="395" stroke="#ef4444" stroke-width="4" />
+
+                    <!-- UPS 1 LINES -->
+                    <line id="line-ups1-1" x1="320" y1="60" x2="500" y2="60" stroke="#ef4444" stroke-width="5" />
+                    <line id="flow-ups1-1" x1="320" y1="60" x2="500" y2="60" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+                    <line id="line-ups1-2" x1="320" y1="100" x2="500" y2="100" stroke="#ef4444" stroke-width="5" />
+                    <line id="flow-ups1-2" x1="320" y1="100" x2="500" y2="100" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+                    <line id="line-ups1-3" x1="320" y1="140" x2="500" y2="140" stroke="#ef4444" stroke-width="5" />
+                    <line id="flow-ups1-3" x1="320" y1="140" x2="500" y2="140" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+
+                    <!-- UPS 2 LINES -->
+                    <line id="line-ups2-1" x1="320" y1="440" x2="500" y2="440" stroke="#ef4444" stroke-width="5" />
+                    <line id="flow-ups2-1" x1="320" y1="440" x2="500" y2="440" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+                    <line id="line-ups2-2" x1="320" y1="480" x2="500" y2="480" stroke="#ef4444" stroke-width="5" />
+                    <line id="flow-ups2-2" x1="320" y1="480" x2="500" y2="480" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+                    <line id="line-ups2-3" x1="320" y1="520" x2="500" y2="520" stroke="#ef4444" stroke-width="5" />
+                    <line id="flow-ups2-3" x1="320" y1="520" x2="500" y2="520" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+
+                    <!-- ATS / GRID / HUAWEI INVERTER -->
+                    <line x1="550" y1="160" x2="600" y2="240" stroke="#22c55e" stroke-width="5" />
+                    <line id="flow-ats1-green" x1="550" y1="160" x2="600" y2="240" stroke="#ffffff" stroke-width="2" class="flow-line" />
+                    
+                    <line id="line-ats1-red" x1="550" y1="160" x2="650" y2="90" stroke="#ef4444" stroke-width="5" />
+                    <line id="flow-ats1-red" x1="550" y1="160" x2="650" y2="90" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+
+                    <line x1="550" y1="440" x2="600" y2="350" stroke="#22c55e" stroke-width="5" />
+                    <line id="flow-ats2-green" x1="550" y1="440" x2="600" y2="350" stroke="#ffffff" stroke-width="2" class="flow-line" />
+                    
+                    <line id="line-ats2-red" x1="550" y1="440" x2="650" y2="510" stroke="#ef4444" stroke-width="5" />
+                    <line id="flow-ats2-red" x1="550" y1="440" x2="650" y2="510" stroke="#ffffff" stroke-width="2" class="flow-line-reverse" />
+
+                    <!-- SOLAR PANEL TO INVERTERS -->
+                    <path id="line-solar-top" d="M 980 280 L 760 90" stroke="#ef4444" stroke-width="4" fill="none" />
+                    <path id="flow-solar-top" d="M 980 280 L 760 90" stroke="#ffffff" stroke-width="2" fill="none" class="flow-line-reverse" />
+                    
+                    <path id="line-solar-bot" d="M 980 300 L 760 510" stroke="#ef4444" stroke-width="4" fill="none" />
+                    <path id="flow-solar-bot" d="M 980 300 L 760 510" stroke="#ffffff" stroke-width="2" fill="none" class="flow-line-reverse" />
+
+                    <!-- LABELS AND NODES -->
+                    <text x="30" y="295" font-family="'Times New Roman', serif" font-weight="bold" font-size="20" fill="#000">OUTLETS</text>
+
+                    <g transform="translate(140, 275)">
+                        <text x="0" y="10" font-family="'Times New Roman', serif" font-weight="bold" font-size="15" fill="#000">BREAKER FRONT</text>
+                        <text x="0" y="28" font-family="'Times New Roman', serif" font-weight="bold" font-size="15" fill="#000">TECHNICAL ROOM</text>
+                    </g>
+
+                    <g transform="translate(150, 70)">
+                        <text x="0" y="15" font-family="'Times New Roman', serif" font-weight="bold" font-size="16" fill="#000">BREAKER SERVER</text>
+                        <text x="45" y="35" font-family="'Times New Roman', serif" font-weight="bold" font-size="16" fill="#000">ROOM</text>
+                        <text x="180" y="-12" font-family="sans-serif" font-weight="bold" font-size="11" fill="#000">LINE 1</text>
+                        <text x="180" y="28" font-family="sans-serif" font-weight="bold" font-size="11" fill="#000">LINE 2</text>
+                        <text x="180" y="68" font-family="sans-serif" font-weight="bold" font-size="11" fill="#000">LINE 3</text>
+                    </g>
+
+                    <g transform="translate(150, 450)">
+                        <text x="0" y="15" font-family="'Times New Roman', serif" font-weight="bold" font-size="16" fill="#000">BREAKER SERVER</text>
+                        <text x="45" y="35" font-family="'Times New Roman', serif" font-weight="bold" font-size="16" fill="#000">ROOM</text>
+                        <text x="180" y="-12" font-family="sans-serif" font-weight="bold" font-size="11" fill="#000">LINE 1</text>
+                        <text x="180" y="28" font-family="sans-serif" font-weight="bold" font-size="11" fill="#000">LINE 2</text>
+                        <text x="180" y="68" font-family="sans-serif" font-weight="bold" font-size="11" fill="#000">LINE 3</text>
+                    </g>
+
+                    <g transform="translate(160, 390)">
+                        <text x="0" y="12" font-family="'Times New Roman', serif" font-weight="bold" font-size="16" fill="#000">DC RACK</text>
+                        <text x="0" y="30" font-family="'Times New Roman', serif" font-weight="bold" font-size="16" fill="#000">BATTERY</text>
+                    </g>
+
+                    <g transform="translate(500, 50)">
+                        <rect id="rect-ups1" width="105" height="110" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+                        <text x="8" y="68" font-family="'Times New Roman', serif" font-weight="bold" font-size="28" fill="#000">UPS 1</text>
+                    </g>
+
+                    <g transform="translate(500, 430)">
+                        <rect id="rect-ups2" width="105" height="110" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+                        <text x="8" y="68" font-family="'Times New Roman', serif" font-weight="bold" font-size="28" fill="#000">UPS 2</text>
+                    </g>
+
+                    <g transform="translate(640, 60)">
+                        <rect id="rect-inv1" width="120" height="60" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1.5" />
+                        <text x="14" y="28" font-family="'Times New Roman', serif" font-weight="bold" font-size="15" fill="#000">HUAWEI</text>
+                        <text x="8" y="48" font-family="'Times New Roman', serif" font-weight="bold" font-size="15" fill="#000">INVERTER</text>
+                    </g>
+
+                    <g transform="translate(640, 480)">
+                        <rect id="rect-inv2" width="120" height="60" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1.5" />
+                        <text x="14" y="28" font-family="'Times New Roman', serif" font-weight="bold" font-size="15" fill="#000">HUAWEI</text>
+                        <text x="8" y="48" font-family="'Times New Roman', serif" font-weight="bold" font-size="15" fill="#000">INVERTER</text>
+                    </g>
+
+                    <text x="585" y="195" font-family="'Times New Roman', serif" font-weight="bold" font-size="18" fill="#000">ATS</text>
+                    <text x="585" y="405" font-family="'Times New Roman', serif" font-weight="bold" font-size="18" fill="#000">ATS</text>
+
+                    <g transform="translate(570, 260)">
+                        <rect width="85" height="70" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1.5" />
+                        <text x="8" y="42" font-family="'Times New Roman', serif" font-weight="bold" font-size="18" fill="#000">GRID</text>
+                        <g transform="translate(54, 12) scale(0.7)">
+                            <path d="M 15 0 L 25 50 L 35 0 M 5 15 L 45 15 M 10 30 L 40 30 M 0 48 L 50 48 M 25 0 L 25 50" stroke="#000" stroke-width="2.5" fill="none" />
+                        </g>
+                    </g>
+
+                    <g transform="translate(415, 350)">
+                        <rect id="rect-genset" width="90" height="65" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+                        <text x="6" y="55" font-family="'Times New Roman', serif" font-weight="bold" font-size="15" fill="#000">GENSET</text>
+                        <g transform="translate(25, 6)">
+                            <rect x="0" y="0" width="38" height="28" rx="3" fill="none" stroke="#0f766e" stroke-width="2" />
+                            <circle cx="12" cy="14" r="6" fill="none" stroke="#0f766e" stroke-width="2" />
+                        </g>
+                    </g>
+
+                    <g transform="translate(310, 310)">
+                        <rect width="90" height="30" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+                        <text x="4" y="20" font-family="'Times New Roman', serif" font-weight="bold" font-size="12" fill="#000">RECTIFIER</text>
+                        <polygon points="72,10 72,22 82,16" fill="#000" />
+                        <line x1="82" y1="10" x2="82" y2="22" stroke="#000" stroke-width="2" />
+
+                        <g transform="translate(0, 55)">
+                            <rect id="rect-battery" width="90" height="65" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="2" />
+                            <text x="6" y="52" font-family="'Times New Roman', serif" font-weight="bold" font-size="15" fill="#000">BATTERY</text>
+                            <g transform="translate(15, 6)">
+                                <rect x="0" y="0" width="22" height="30" fill="#1e293b" rx="2" />
+                                <line x1="3" y1="6" x2="19" y2="6" stroke="#94a3b8" stroke-width="1.5" />
+                                <line x1="3" y1="14" x2="19" y2="14" stroke="#94a3b8" stroke-width="1.5" />
+                                <line x1="3" y1="22" x2="19" y2="22" stroke="#94a3b8" stroke-width="1.5" />
+                                <rect x="28" y="8" width="16" height="22" fill="#1e293b" rx="2" />
+                                <path d="M 36 12 L 33 18 L 37 18 L 34 24" stroke="#eab308" stroke-width="1.5" fill="none" />
+                            </g>
+                        </g>
+                    </g>
+
+                    <g transform="translate(830, 240)">
+                        <rect id="rect-solar" width="110" height="70" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+                        <text x="10" y="32" font-family="'Times New Roman', serif" font-weight="bold" font-size="17" fill="#000">SOLAR</text>
+                        <text x="10" y="55" font-family="'Times New Roman', serif" font-weight="bold" font-size="17" fill="#000">PANEL</text>
+                        
+                        <g transform="translate(120, -10)">
+                            <circle cx="20" cy="18" r="12" fill="#000" />
+                            <path d="M 20 10 L 17 18 L 21 18 L 19 24" stroke="#fff" stroke-width="2" fill="none" />
+                            <polygon points="0,40 50,40 60,85 -10,85" fill="#000" />
+                        </g>
+                    </g>
+                </svg>
+            </div>
+
+            <!-- DC Server Diagram Subview (inside Power Source Diagram tab) -->
+            <div id="diag-panel-dc" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-bold text-cyan-300 uppercase tracking-wider">DC Server Distribution Diagram (ELEV 7150)</h3>
+                        <p class="text-xs text-slate-400">PPS1 / PPS2 / PPS3 / PPS4 breakers routed across LINE-1, LINE-2, and LINE-3 to RACKs in color-coded Zones.</p>
+                    </div>
+                    <button onclick="switchTab('dc-server')" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition">
+                        Open Full DC Server Table <i class="fa-solid fa-arrow-right ml-1"></i>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+                    <div class="bg-slate-900 border border-cyan-800/70 rounded-xl p-4 space-y-2">
+                        <div class="font-bold text-cyan-300 text-sm">LINE-1 (ECB: 2x20AT, 2P)</div>
+                        <p class="text-slate-300"><strong class="text-cyan-300">ZONE 1 Racks:</strong> RACK-A (Hikvision), RACK-B (Ruijie/CAS) → <span class="font-mono text-cyan-300">PPS1-13 / PPS2-13</span>; RACK-C (Netflix), RACK-D (Google) → <span class="font-mono text-cyan-300">PPS1-14 / PPS2-14</span></p>
+                        <p class="text-slate-300"><strong class="text-emerald-300">ZONE 2 Racks:</strong> RACK-A (Accsys), RACK-B (HCI Server) → <span class="font-mono text-emerald-300">PPS1-7 / PPS2-7</span>; RACK-C, RACK-D (DHCP SW/Server) → <span class="font-mono text-emerald-300">PPS1-8 / PPS2-8</span>; RACK-L (Laptop/Switches) → <span class="font-mono text-emerald-300">PPS1-2 / PPS2-2</span></p>
+                        <p class="text-slate-300"><strong class="text-violet-300">ZONE 6:</strong> <span class="font-mono text-violet-300">PPS1-1</span>, <span class="font-mono text-violet-300">PPS2-1</span></p>
+                    </div>
+
+                    <div class="bg-slate-900 border border-emerald-800/70 rounded-xl p-4 space-y-2">
+                        <div class="font-bold text-emerald-300 text-sm">LINE-2 (ECB: 2x20AT, 2P)</div>
+                        <p class="text-slate-300"><strong class="text-cyan-300">ZONE 1 Racks:</strong> RACK-E (Cache SW), RACK-F (FB New) → <span class="font-mono text-cyan-300">PPS1-15 / PPS2-15</span>; RACK-G (FB Old), RACK-H (BDCOM, Server, CPU) → <span class="font-mono text-cyan-300">PPS1-16 / PPS2-16</span></p>
+                        <p class="text-slate-300"><strong class="text-emerald-300">ZONE 2 Racks:</strong> RACK-E (NAT SW/Server), RACK-F → <span class="font-mono text-emerald-300">PPS1-9 / PPS2-9</span>; RACK-G (M14), RACK-H (USATV Core) → <span class="font-mono text-emerald-300">PPS1-10 / PPS2-10</span>; RACK-M/N (Encoder/Decoder) → <span class="font-mono text-emerald-300">PPS1-3 / PPS2-3</span>; RACK-O/P (Receiver) → <span class="font-mono text-emerald-300">PPS1-4 / PPS2-4</span></p>
+                    </div>
+
+                    <div class="bg-slate-900 border border-amber-800/70 rounded-xl p-4 space-y-2">
+                        <div class="font-bold text-amber-300 text-sm">LINE-3 & PPS4-1 / PPS3-1</div>
+                        <p class="text-slate-300"><strong class="text-cyan-300">ZONE 1 Racks:</strong> RACK-I (IPTV EMR/BOM), RACK-J → <span class="font-mono text-cyan-300">PPS1-17 / PPS2-17</span>; RACK-K (ODFs), RACK-L (OLT SW) → <span class="font-mono text-cyan-300">PPS1-18 / PPS2-18</span></p>
+                        <p class="text-slate-300"><strong class="text-emerald-300">ZONE 2 Racks:</strong> RACK-I (M14/MPLS), RACK-J → <span class="font-mono text-emerald-300">PPS1-11 / PPS2-11</span>; RACK-K (Optical-RF) → <span class="font-mono text-emerald-300">PPS1-12</span>; RACK-Q/R (Receiver) → <span class="font-mono text-emerald-300">PPS1-5 / PPS2-18 / PPS2-12</span></p>
+                        <p class="text-slate-300"><strong class="text-amber-300">ZONE 5 & Trunk:</strong> Nokia PLDT (<span class="font-mono text-amber-300">PPS2-5 / PPS1-6</span>), Transmitter EDFA-AGC/IPQAM/Viavi (<span class="font-mono text-amber-300">PPS2-6</span>), plus <span class="font-mono text-violet-300">PPS4-1 / PPS3-1 (2x63AT, 3P)</span></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Diagram Status Dashboard -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+                <div class="bg-slate-900 border border-slate-800 p-3.5 rounded-xl flex items-center gap-3">
+                    <div class="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400">
+                        <i class="fa-solid fa-tower-cell text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="text-slate-400">Main Grid Source</div>
+                        <div id="status-grid" class="font-semibold text-emerald-400">ONLINE (Grid Active)</div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-800 p-3.5 rounded-xl flex items-center gap-3">
+                    <div class="p-2.5 rounded-lg bg-amber-500/10 text-amber-400">
+                        <i class="fa-solid fa-charging-station text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="text-slate-400">Genset Status</div>
+                        <div id="status-genset" class="font-semibold text-slate-400">OFF (Standby)</div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-800 p-3.5 rounded-xl flex items-center gap-3">
+                    <div class="p-2.5 rounded-lg bg-orange-500/10 text-orange-400">
+                        <i class="fa-solid fa-car-battery text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="text-slate-400">Battery & UPS Drain Mode</div>
+                        <div id="status-battery" class="font-semibold text-emerald-400">CHARGING / STANDBY</div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-800 p-3.5 rounded-xl flex items-center gap-3">
+                    <div class="p-2.5 rounded-lg bg-indigo-500/10 text-indigo-400">
+                        <i class="fa-solid fa-route text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="text-slate-400">ATS Active Source</div>
+                        <div id="status-ats" class="font-semibold text-emerald-400">GRID (Utility Feed)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== TAB 3: DC SERVER ==================== -->
+        <div id="tab-content-dc-server" class="hidden space-y-6">
+            <!-- DC Server Summary Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">DC Racks Mapped</p>
+                    <p id="dcStatTotal" class="text-2xl font-extrabold text-white mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">LINE-1 Feeds</p>
+                    <p id="dcStatLine1" class="text-2xl font-extrabold text-cyan-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">LINE-2 Feeds</p>
+                    <p id="dcStatLine2" class="text-2xl font-extrabold text-emerald-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">LINE-3 Feeds</p>
+                    <p id="dcStatLine3" class="text-2xl font-extrabold text-amber-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm">
+                    <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">PPS Breakers Active</p>
+                    <p id="dcStatPps" class="text-2xl font-extrabold text-indigo-400 mt-1">0</p>
+                </div>
+            </div>
+
+            <!-- Zone Color Legend Bar -->
+            <div class="bg-slate-800/90 px-4 py-3 rounded-xl border border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <span class="font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                    <i data-lucide="palette" class="w-4 h-4 text-cyan-400"></i> Zone Color Identification:
+                </span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="setDcZoneFilterFromLegend('ZONE 1')" class="px-2.5 py-1 rounded-full font-bold bg-cyan-950/90 text-cyan-300 border border-cyan-500/60 hover:bg-cyan-900 transition flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-cyan-400"></span> ZONE 1 (Cyan)
+                    </button>
+                    <button onclick="setDcZoneFilterFromLegend('ZONE 2')" class="px-2.5 py-1 rounded-full font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-500/60 hover:bg-emerald-900 transition flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span> ZONE 2 (Emerald)
+                    </button>
+                    <button onclick="setDcZoneFilterFromLegend('ZONE 5')" class="px-2.5 py-1 rounded-full font-bold bg-amber-950/90 text-amber-300 border border-amber-500/60 hover:bg-amber-900 transition flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span> ZONE 5 (Amber)
+                    </button>
+                    <button onclick="setDcZoneFilterFromLegend('ZONE 6')" class="px-2.5 py-1 rounded-full font-bold bg-violet-950/90 text-violet-300 border border-violet-500/60 hover:bg-violet-900 transition flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-violet-400"></span> ZONE 6 (Violet)
+                    </button>
+                    <button onclick="setDcZoneFilterFromLegend('ALL')" class="px-2.5 py-1 rounded-full font-semibold bg-slate-700 text-slate-200 border border-slate-600 hover:bg-slate-600 transition">
+                        All Zones
+                    </button>
+                </div>
+            </div>
+
+            <!-- DC Server Filter & Quick Add Bar -->
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-sm flex flex-col lg:flex-row gap-4 items-center justify-between">
+                <div class="relative w-full lg:w-80">
+                    <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input type="text" id="dcSearchInput" oninput="renderDcServerTable()" placeholder="Search rack, PPS, line, equipment..." class="w-full pl-9 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition">
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+                    <select id="dcFilterZone" onchange="renderDcServerTable()" class="bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 px-3 py-2 focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">All Zones (ELEV 7150)</option>
+                        <option value="ZONE 1">🟦 ZONE 1 (Cyan)</option>
+                        <option value="ZONE 2">🟩 ZONE 2 (Emerald)</option>
+                        <option value="ZONE 5">🟨 ZONE 5 (Amber)</option>
+                        <option value="ZONE 6">🟪 ZONE 6 (Violet)</option>
+                    </select>
+
+                    <select id="dcFilterLine" onchange="renderDcServerTable()" class="bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 px-3 py-2 focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">All Lines</option>
+                        <option value="LINE-1">LINE-1</option>
+                        <option value="LINE-2">LINE-2</option>
+                        <option value="LINE-3">LINE-3</option>
+                        <option value="PPS4-1 / PPS3-1">PPS4-1 / PPS3-1</option>
+                    </select>
+
+                    <select id="dcFilterPps" onchange="renderDcServerTable()" class="bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 px-3 py-2 focus:outline-none focus:border-cyan-500">
+                        <option value="ALL">All PPS Breakers</option>
+                        <option value="PPS1">PPS1 Series</option>
+                        <option value="PPS2">PPS2 Series</option>
+                        <option value="PPS3 / PPS4">PPS3 / PPS4 Series</option>
+                    </select>
+
+                    <button onclick="openAddDcRackModal()" class="flex items-center gap-1.5 bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition shadow">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Add Rack Entry
+                    </button>
+                </div>
+            </div>
+
+            <!-- Interactive DC Server Power Topology Diagram -->
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3 shadow-md">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                        <i class="fa-solid fa-diagram-project text-cyan-400"></i> DC Server Power Distribution Diagram (ELEV 7150 — PPS / LINE / RACK)
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                        <button onclick="setDcLineFilterFromDiagram('ALL')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Show All</button>
+                        <button onclick="setDcLineFilterFromDiagram('LINE-1')" class="px-2.5 py-1 rounded bg-cyan-950/70 hover:bg-cyan-900 text-cyan-300 border border-cyan-700 transition">Filter LINE-1</button>
+                        <button onclick="setDcLineFilterFromDiagram('LINE-2')" class="px-2.5 py-1 rounded bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300 border border-emerald-700 transition">Filter LINE-2</button>
+                        <button onclick="setDcLineFilterFromDiagram('LINE-3')" class="px-2.5 py-1 rounded bg-amber-950/70 hover:bg-amber-900 text-amber-300 border border-amber-700 transition">Filter LINE-3</button>
+                    </div>
+                </div>
+
+                <div class="w-full overflow-x-auto rounded-lg border border-slate-800 bg-slate-900">
+                    <svg viewBox="0 0 1200 340" class="w-full min-w-[780px] h-auto" preserveAspectRatio="xMidYMid meet">
+                        <!-- Cable Tray Header -->
+                        <rect x="20" y="16" width="1160" height="34" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1.5" />
+                        <text x="36" y="38" fill="#94a3b8" font-size="12" font-weight="bold" font-family="sans-serif">150mm x 300mm CABLE TRAY (ELEV 7150)</text>
+                        <text x="580" y="38" fill="#38bdf8" font-size="12" font-weight="bold" font-family="sans-serif">PPS1 • PPS2 • PPS3 • PPS4</text>
+                        <text x="935" y="38" fill="#cbd5e1" font-size="12" font-weight="bold" font-family="sans-serif">ZONES 1, 2, 5, 6</text>
+
+                        <!-- LINE-1 Branch -->
+                        <line x1="180" y1="50" x2="180" y2="95" stroke="#22d3ee" stroke-width="3" />
+                        <rect x="40" y="95" width="280" height="215" rx="8" fill="#082f49" fill-opacity="0.45" stroke="#06b6d4" stroke-width="1.5" />
+                        <text x="56" y="118" fill="#67e8f9" font-size="13" font-weight="bold" font-family="sans-serif">LINE-1 (ECB: 2x20AT, 2P)</text>
+                        <text x="56" y="138" fill="#67e8f9" font-size="11" font-family="sans-serif">• ZONE 1 Racks A–D: PPS1-13/14, PPS2-13/14</text>
+                        <text x="56" y="156" fill="#6ee7b7" font-size="11" font-family="sans-serif">• ZONE 2 Racks A–D: PPS1-7/8, PPS2-7/8</text>
+                        <text x="56" y="174" fill="#6ee7b7" font-size="11" font-family="sans-serif">• ZONE 2 Rack L: PPS1-2, PPS2-2</text>
+                        <text x="56" y="192" fill="#c4b5fd" font-size="11" font-family="sans-serif">• ZONE 6 Racks: PPS1-1, PPS2-1</text>
+                        <text x="56" y="216" fill="#a5f3fc" font-size="11" font-family="sans-serif">Loads: Hikvision, Ruijie/CAS, Netflix,</text>
+                        <text x="56" y="232" fill="#a5f3fc" font-size="11" font-family="sans-serif">Google, Accsys, HCI Server, DHCP SW</text>
+
+                        <!-- LINE-2 Branch -->
+                        <line x1="500" y1="50" x2="500" y2="95" stroke="#34d399" stroke-width="3" />
+                        <rect x="360" y="95" width="280" height="215" rx="8" fill="#064e3b" fill-opacity="0.45" stroke="#10b981" stroke-width="1.5" />
+                        <text x="376" y="118" fill="#6ee7b7" font-size="13" font-weight="bold" font-family="sans-serif">LINE-2 (ECB: 2x20AT, 2P)</text>
+                        <text x="376" y="138" fill="#67e8f9" font-size="11" font-family="sans-serif">• ZONE 1 Racks E–H: PPS1-15/16, PPS2-15/16</text>
+                        <text x="376" y="156" fill="#6ee7b7" font-size="11" font-family="sans-serif">• ZONE 2 Racks E–H: PPS1-9/10, PPS2-9/10</text>
+                        <text x="376" y="174" fill="#6ee7b7" font-size="11" font-family="sans-serif">• ZONE 2 Racks M–P: PPS1-3/4, PPS2-3/4</text>
+                        <text x="376" y="200" fill="#a7f3d0" font-size="11" font-family="sans-serif">Loads: Cache SW, FB New/Old, BDCOM,</text>
+                        <text x="376" y="216" fill="#a7f3d0" font-size="11" font-family="sans-serif">NAT SW/Server, M14, USATV Core,</text>
+                        <text x="376" y="232" fill="#a7f3d0" font-size="11" font-family="sans-serif">Encoder/Decoder, Receiver</text>
+
+                        <!-- LINE-3 Branch -->
+                        <line x1="820" y1="50" x2="820" y2="95" stroke="#fbbf24" stroke-width="3" />
+                        <rect x="680" y="95" width="260" height="215" rx="8" fill="#451a03" fill-opacity="0.45" stroke="#f59e0b" stroke-width="1.5" />
+                        <text x="696" y="118" fill="#fcd34d" font-size="13" font-weight="bold" font-family="sans-serif">LINE-3 (ECB: 2x20AT, 2P)</text>
+                        <text x="696" y="138" fill="#67e8f9" font-size="11" font-family="sans-serif">• ZONE 1 Racks I–L: PPS1-17/18, PPS2-17/18</text>
+                        <text x="696" y="156" fill="#6ee7b7" font-size="11" font-family="sans-serif">• ZONE 2 Racks I–K, Q–R: PPS1-11/12/5, PPS2-11/18/12</text>
+                        <text x="696" y="174" fill="#fcd34d" font-size="11" font-family="sans-serif">• ZONE 5 Racks: PPS2-5, PPS1-6, PPS2-6</text>
+                        <text x="696" y="200" fill="#fde68a" font-size="11" font-family="sans-serif">Loads: IPTV EMR, MPLS, Optical-RF,</text>
+                        <text x="696" y="216" fill="#fde68a" font-size="11" font-family="sans-serif">Laptop/Switches, Receiver, Nokia PLDT,</text>
+                        <text x="696" y="232" fill="#fde68a" font-size="11" font-family="sans-serif">Transmitter EDFA-AGC, IPQAM, Viavi</text>
+
+                        <!-- PPS4-1 / PPS3-1 Trunk Branch -->
+                        <line x1="1065" y1="50" x2="1065" y2="95" stroke="#a78bfa" stroke-width="3" />
+                        <rect x="960" y="95" width="200" height="215" rx="8" fill="#2e1065" fill-opacity="0.45" stroke="#8b5cf6" stroke-width="1.5" />
+                        <text x="976" y="118" fill="#c4b5fd" font-size="13" font-weight="bold" font-family="sans-serif">PPS4-1 / PPS3-1</text>
+                        <text x="976" y="138" fill="#67e8f9" font-size="11" font-family="sans-serif">• ZONE 1 Racks M–N: ECB 2x63AT, 3P</text>
+                        <text x="976" y="162" fill="#ddd6fe" font-size="11" font-family="sans-serif">Lower Zone 1 / Zone 2</text>
+                        <text x="976" y="178" fill="#ddd6fe" font-size="11" font-family="sans-serif">DC distribution feeder</text>
+                        <text x="976" y="206" fill="#c4b5fd" font-size="11" font-family="sans-serif">Click a line filter button</text>
+                        <text x="976" y="222" fill="#c4b5fd" font-size="11" font-family="sans-serif">above to highlight matching</text>
+                        <text x="976" y="238" fill="#c4b5fd" font-size="11" font-family="sans-serif">racks in the table below.</text>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- DC Server Rack / PPS / Line Table -->
+            <div class="bg-slate-800 rounded-xl border border-slate-700 shadow-md overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead>
+                            <tr class="bg-slate-950/60 border-b border-slate-700 text-slate-400 uppercase text-xs tracking-wider">
+                                <th class="py-3 px-4 font-semibold">ZONE</th>
+                                <th class="py-3 px-4 font-semibold border-l border-slate-700/60">RACK</th>
+                                <th class="py-3 px-4 font-semibold border-l border-slate-700/60">Equipment / Load</th>
+                                <th class="py-3 px-4 font-semibold border-l border-slate-700/60">PPS Breaker</th>
+                                <th class="py-3 px-4 font-semibold border-l border-slate-700/60">ECB Rating</th>
+                                <th class="py-3 px-4 font-semibold border-l border-slate-700/60">Line</th>
+                                <th class="py-3 px-4 font-semibold text-center border-l border-slate-700/60">Active</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dcServerTableBody" class="divide-y divide-slate-700/50">
+                            <!-- Rendered dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Add DC Rack Entry Modal -->
+    <div id="addDcRackModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl p-6 w-[420px] max-w-[92vw] text-slate-100 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-5 h-5 text-cyan-400"></i> Add DC Server Rack Entry
+                </h2>
+                <button onclick="closeAddDcRackModal()" class="text-slate-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Zone</label>
+                    <select id="newDcZone" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white">
+                        <option value="ZONE 1">ZONE 1 (Cyan)</option>
+                        <option value="ZONE 2">ZONE 2 (Emerald)</option>
+                        <option value="ZONE 5">ZONE 5 (Amber)</option>
+                        <option value="ZONE 6">ZONE 6 (Violet)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Rack</label>
+                    <input type="text" id="newDcRack" placeholder="e.g. RACK-J" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder-slate-500">
+                </div>
+                <div class="col-span-2">
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Equipment / Load</label>
+                    <input type="text" id="newDcEquipment" placeholder="e.g. Core Switch / Server" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder-slate-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">PPS Breaker</label>
+                    <input type="text" id="newDcPps" placeholder="e.g. PPS1-17 / PPS2-17" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder-slate-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Line</label>
+                    <select id="newDcLine" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white">
+                        <option value="LINE-1">LINE-1</option>
+                        <option value="LINE-2">LINE-2</option>
+                        <option value="LINE-3">LINE-3</option>
+                        <option value="PPS4-1 / PPS3-1">PPS4-1 / PPS3-1</option>
+                    </select>
+                </div>
+                <div class="col-span-2">
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">ECB Rating</label>
+                    <input type="text" id="newDcEcb" value="ECB: 2x20AT, 2P" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white">
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-700">
+                <button onclick="closeAddDcRackModal()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-medium transition">Cancel</button>
+                <button onclick="saveNewDcRack()" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold transition shadow">Add Entry</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Equipment Modal -->
+    <div id="addEquipmentModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl p-6 w-96 max-w-[92vw] text-slate-100 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-5 h-5 text-sky-400"></i> Add Equipment
+                </h2>
+                <button onclick="closeAddEquipmentModal()" class="text-slate-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label for="newEquipmentName" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Equipment Name</label>
+                    <input type="text" id="newEquipmentName" placeholder="e.g. Core Router 01" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Power Feeds (Max 2)</label>
+                    <div class="grid grid-cols-2 gap-2.5 text-sm">
+                        <label class="flex items-center gap-2 bg-slate-900/80 border border-slate-700 rounded-lg px-3 py-2 cursor-pointer hover:border-indigo-500">
+                            <input type="checkbox" id="newUps1" onchange="validateNewFeedCheckboxes(this)" class="w-4 h-4 accent-indigo-500 rounded">
+                            <span>UPS 1</span>
+                        </label>
+                        <label class="flex items-center gap-2 bg-slate-900/80 border border-slate-700 rounded-lg px-3 py-2 cursor-pointer hover:border-indigo-500">
+                            <input type="checkbox" id="newUps2" onchange="validateNewFeedCheckboxes(this)" class="w-4 h-4 accent-indigo-500 rounded">
+                            <span>UPS 2</span>
+                        </label>
+                        <label class="flex items-center gap-2 bg-slate-900/80 border border-slate-700 rounded-lg px-3 py-2 cursor-pointer hover:border-cyan-500">
+                            <input type="checkbox" id="newDcSubrackA" onchange="validateNewFeedCheckboxes(this)" class="w-4 h-4 accent-cyan-500 rounded">
+                            <span>DC Subrack A</span>
+                        </label>
+                        <label class="flex items-center gap-2 bg-slate-900/80 border border-slate-700 rounded-lg px-3 py-2 cursor-pointer hover:border-cyan-500">
+                            <input type="checkbox" id="newDcSubrackB" onchange="validateNewFeedCheckboxes(this)" class="w-4 h-4 accent-cyan-500 rounded">
+                            <span>DC Subrack B</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-700">
+                <button onclick="closeAddEquipmentModal()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-medium transition">
+                    Cancel
+                </button>
+                <button onclick="saveNewEquipment()" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold transition shadow">
+                    Add
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Pop-up Modal -->
+    <div id="customAlertModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl p-6 w-80 max-w-[90vw] text-slate-100">
+            <p id="customAlertMessage" class="text-base font-medium text-white mb-6">Data Updated</p>
+            <div class="flex justify-end">
+                <button onclick="closeCustomAlert()" class="px-6 py-2 rounded-full bg-indigo-400 hover:bg-indigo-300 text-slate-950 text-sm font-semibold transition">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Script -->
+    <script>
+        let equipmentList = [];
+        let deletedItems = [];
+
+        // Zone color identification map
+        const ZONE_STYLES = {
+            'ZONE 1': {
+                badge: 'bg-cyan-950/90 text-cyan-300 border border-cyan-500/60',
+                dot: 'bg-cyan-400',
+                rowTint: 'bg-cyan-950/15 hover:bg-cyan-900/25'
+            },
+            'ZONE 2': {
+                badge: 'bg-emerald-950/90 text-emerald-300 border border-emerald-500/60',
+                dot: 'bg-emerald-400',
+                rowTint: 'bg-emerald-950/15 hover:bg-emerald-900/25'
+            },
+            'ZONE 5': {
+                badge: 'bg-amber-950/90 text-amber-300 border border-amber-500/60',
+                dot: 'bg-amber-400',
+                rowTint: 'bg-amber-950/15 hover:bg-amber-900/25'
+            },
+            'ZONE 6': {
+                badge: 'bg-violet-950/90 text-violet-300 border border-violet-500/60',
+                dot: 'bg-violet-400',
+                rowTint: 'bg-violet-950/15 hover:bg-violet-900/25'
+            }
+        };
+
+        function getZoneStyle(zone) {
+            return ZONE_STYLES[zone] || {
+                badge: 'bg-slate-800 text-slate-300 border border-slate-600',
+                dot: 'bg-slate-400',
+                rowTint: 'hover:bg-slate-700/30'
+            };
+        }
+
+        // DC Server Rack / PPS / Line data loaded from sheet gid=819116264
+        let dcServerList = [];
+
+        // Live Power Source State (true = ONLINE, false = SHUTDOWN)
+        const powerSourcesOnline = {
+            ups1: true,
+            ups2: true,
+            dcSubrackA: true,
+            dcSubrackB: true
+        };
+
+        // ==================== TOOLBAR BUTTON HANDLERS ====================
+        function handleAddEquipmentButtonClick() {
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run.onActionButtonClick('Add Equipment', {
+                    equipmentCount: equipmentList.length,
+                    dcServerCount: dcServerList.length
+                });
+            }
+            openAddEquipmentModal();
+        }
+
+        function handleSyncSheetsButtonClick() {
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run.onActionButtonClick('Sync Sheets', {
+                    equipmentCount: equipmentList.length,
+                    dcServerCount: dcServerList.length
+                });
+            }
+            refreshDataFromSheet();
+        }
+
+        function handleUpdateButtonClick() {
+            const btn = document.getElementById('updateSheetBtn');
+            const icon = document.getElementById('updateIcon');
+            if (btn) btn.disabled = true;
+            if (icon) icon.classList.add('animate-spin');
+
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run
+                    .withSuccessHandler(res => {
+                        if (btn) btn.disabled = false;
+                        if (icon) icon.classList.remove('animate-spin');
+                        if (res && res.success) {
+                            deletedItems = [];
+                            showCustomAlert('Data Updated');
+                        } else {
+                            showCustomAlert((res && res.message) || 'Update failed');
+                        }
+                    })
+                    .withFailureHandler(err => {
+                        if (btn) btn.disabled = false;
+                        if (icon) icon.classList.remove('animate-spin');
+                        showCustomAlert('Error updating sheet: ' + err);
+                    })
+                    .onActionButtonClick('Update', {
+                        equipmentList: equipmentList,
+                        deletedNames: deletedItems,
+                        dcServerList: dcServerList
+                    });
+            } else {
+                if (btn) btn.disabled = false;
+                if (icon) icon.classList.remove('animate-spin');
+                deletedItems = [];
+                showCustomAlert('Data Updated');
+            }
+        }
+
+        // ==================== POWER SOURCE BREAKER CONTROLS ====================
+        function togglePowerSource(sourceKey) {
+            powerSourcesOnline[sourceKey] = !powerSourcesOnline[sourceKey];
+            updatePowerBreakerUI();
+            renderTable();
+            updateMetrics();
+        }
+
+        function resetAllPowerSources() {
+            powerSourcesOnline.ups1 = true;
+            powerSourcesOnline.ups2 = true;
+            powerSourcesOnline.dcSubrackA = true;
+            powerSourcesOnline.dcSubrackB = true;
+            updatePowerBreakerUI();
+            renderTable();
+            updateMetrics();
+        }
+
+        function updatePowerBreakerUI() {
+            const configs = [
+                { key: 'ups1', label: 'UPS 1', activeTheme: 'bg-emerald-950/50 border-emerald-500 text-emerald-300 hover:bg-emerald-900/60', dot: 'bg-emerald-400', title: 'UPS 1' },
+                { key: 'ups2', label: 'UPS 2', activeTheme: 'bg-emerald-950/50 border-emerald-500 text-emerald-300 hover:bg-emerald-900/60', dot: 'bg-emerald-400', title: 'UPS 2' },
+                { key: 'dcSubrackA', label: 'SUBRACK A', activeTheme: 'bg-cyan-950/50 border-cyan-500 text-cyan-300 hover:bg-cyan-900/60', dot: 'bg-cyan-400', title: 'DC Subrack A' },
+                { key: 'dcSubrackB', label: 'SUBRACK B', activeTheme: 'bg-cyan-950/50 border-cyan-500 text-cyan-300 hover:bg-cyan-900/60', dot: 'bg-cyan-400', title: 'DC Subrack B' }
+            ];
+
+            configs.forEach(cfg => {
+                const isOnline = powerSourcesOnline[cfg.key];
+                const btn = document.getElementById(`pwr-btn-${cfg.key}`);
+                const th = document.getElementById(`th-${cfg.key}`);
+
+                if (btn) {
+                    const dotEl = btn.querySelector('span:first-child');
+                    const txtEl = btn.querySelector('span:last-child');
+                    if (isOnline) {
+                        btn.className = `px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-2 transition ${cfg.activeTheme}`;
+                        dotEl.className = `w-2.5 h-2.5 rounded-full ${cfg.dot} animate-pulse`;
+                        txtEl.textContent = `${cfg.label}: ONLINE`;
+                    } else {
+                        btn.className = 'px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-2 transition bg-red-950/70 border-red-500 text-red-300 hover:bg-red-900/70';
+                        dotEl.className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+                        txtEl.textContent = `${cfg.label}: SHUTDOWN`;
+                    }
+                }
+
+                if (th) {
+                    if (isOnline) {
+                        th.className = 'py-3 px-3 font-semibold text-center border-l border-slate-700/60 text-slate-400';
+                        th.textContent = cfg.title;
+                    } else {
+                        th.className = 'py-3 px-3 font-bold text-center border-l border-slate-700/60 bg-red-950/50 text-red-400';
+                        th.textContent = `${cfg.title} (OFF)`;
+                    }
+                }
+            });
+        }
+
+        // ==================== CUSTOM POP-UP MODAL ====================
+        function showCustomAlert(message) {
+            document.getElementById('customAlertMessage').textContent = message;
+            document.getElementById('customAlertModal').classList.remove('hidden');
+        }
+
+        function closeCustomAlert() {
+            document.getElementById('customAlertModal').classList.add('hidden');
+        }
+
+        // ==================== ADD EQUIPMENT MODAL ====================
+        function openAddEquipmentModal() {
+            document.getElementById('newEquipmentName').value = '';
+            document.getElementById('newUps1').checked = false;
+            document.getElementById('newUps2').checked = false;
+            document.getElementById('newDcSubrackA').checked = false;
+            document.getElementById('newDcSubrackB').checked = false;
+            document.getElementById('addEquipmentModal').classList.remove('hidden');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+            setTimeout(() => document.getElementById('newEquipmentName').focus(), 50);
+        }
+
+        function closeAddEquipmentModal() {
+            document.getElementById('addEquipmentModal').classList.add('hidden');
+        }
+
+        function validateNewFeedCheckboxes(checkbox) {
+            const checkedCount = ['newUps1', 'newUps2', 'newDcSubrackA', 'newDcSubrackB']
+                .filter(id => document.getElementById(id).checked).length;
+
+            if (checkedCount > 2) {
+                checkbox.checked = false;
+                showCustomAlert("Maximum of 2 power sources allowed per equipment!");
+            }
+        }
+
+        function saveNewEquipment() {
+            const nameInput = document.getElementById('newEquipmentName');
+            const name = nameInput.value.trim();
+
+            if (!name) {
+                showCustomAlert("Please enter an equipment name.");
+                return;
+            }
+
+            const exists = equipmentList.some(item => item.name.toLowerCase() === name.toLowerCase());
+            if (exists) {
+                showCustomAlert(`"${name}" already exists in the list.`);
+                return;
+            }
+
+            deletedItems = deletedItems.filter(delName => delName.toLowerCase() !== name.toLowerCase());
+
+            const maxId = equipmentList.reduce((max, item) => Math.max(max, item.id || 0), 0);
+            const newItem = {
+                id: maxId + 1,
+                name: name,
+                ups1: document.getElementById('newUps1').checked,
+                ups2: document.getElementById('newUps2').checked,
+                dcSubrackA: document.getElementById('newDcSubrackA').checked,
+                dcSubrackB: document.getElementById('newDcSubrackB').checked
+            };
+
+            equipmentList.push(newItem);
+            closeAddEquipmentModal();
+            switchTab('equipment');
+            renderTable();
+            updateMetrics();
+            handleUpdateButtonClick();
+        }
+
+        // ==================== TAB NAVIGATION ====================
+        function switchTab(tabName) {
+            const eqTab = document.getElementById('tab-content-equipment');
+            const diagTab = document.getElementById('tab-content-diagram');
+            const dcTab = document.getElementById('tab-content-dc-server');
+
+            const eqBtn = document.getElementById('tab-btn-equipment');
+            const diagBtn = document.getElementById('tab-btn-diagram');
+            const dcBtn = document.getElementById('tab-btn-dc-server');
+
+            const inactiveClass = 'px-3.5 py-1.5 rounded-md text-xs font-semibold transition text-slate-400 hover:text-white shrink-0';
+            const activeClass = 'px-3.5 py-1.5 rounded-md text-xs font-semibold transition bg-indigo-600 text-white shadow shrink-0';
+
+            eqTab.classList.add('hidden');
+            diagTab.classList.add('hidden');
+            dcTab.classList.add('hidden');
+
+            eqBtn.className = inactiveClass;
+            diagBtn.className = inactiveClass;
+            dcBtn.className = inactiveClass;
+
+            if (tabName === 'equipment') {
+                eqTab.classList.remove('hidden');
+                eqBtn.className = activeClass;
+            } else if (tabName === 'diagram') {
+                diagTab.classList.remove('hidden');
+                diagBtn.className = activeClass;
+                updateDiagSystem();
+            } else if (tabName === 'dc-server') {
+                dcTab.classList.remove('hidden');
+                dcBtn.className = activeClass;
+                renderDcServerTable();
+                updateDcServerMetrics();
+            }
+        }
+
+        function switchDiagramSubview(viewName) {
+            const mainPanel = document.getElementById('diag-panel-main');
+            const dcPanel = document.getElementById('diag-panel-dc');
+            const mainBtn = document.getElementById('diag-subview-main');
+            const dcBtn = document.getElementById('diag-subview-dc');
+
+            if (viewName === 'dc') {
+                mainPanel.classList.add('hidden');
+                dcPanel.classList.remove('hidden');
+                dcBtn.className = 'px-3 py-1 rounded text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition';
+                mainBtn.className = 'px-3 py-1 rounded text-xs font-semibold text-slate-400 hover:text-amber-300 transition';
+            } else {
+                dcPanel.classList.add('hidden');
+                mainPanel.classList.remove('hidden');
+                mainBtn.className = 'px-3 py-1 rounded text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 transition';
+                dcBtn.className = 'px-3 py-1 rounded text-xs font-semibold text-slate-400 hover:text-cyan-300 transition';
+            }
+        }
+
+        // ==================== DC SERVER LOGIC ====================
+        function setDcLineFilterFromDiagram(lineVal) {
+            const select = document.getElementById('dcFilterLine');
+            if (select) {
+                select.value = lineVal;
+                renderDcServerTable();
+            }
+        }
+
+        function setDcZoneFilterFromLegend(zoneVal) {
+            const select = document.getElementById('dcFilterZone');
+            if (select) {
+                select.value = zoneVal;
+                renderDcServerTable();
+            }
+        }
+
+        function openAddDcRackModal() {
+            document.getElementById('newDcRack').value = '';
+            document.getElementById('newDcEquipment').value = '';
+            document.getElementById('newDcPps').value = '';
+            document.getElementById('newDcEcb').value = 'ECB: 2x20AT, 2P';
+            document.getElementById('addDcRackModal').classList.remove('hidden');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function closeAddDcRackModal() {
+            document.getElementById('addDcRackModal').classList.add('hidden');
+        }
+
+        function saveDcServerToSheet(showToast = false) {
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run
+                    .withSuccessHandler(res => {
+                        if (showToast) {
+                            showCustomAlert(res && res.success ? 'DC Server Data Updated' : (res?.message || 'Update failed'));
+                        }
+                    })
+                    .withFailureHandler(err => {
+                        if (showToast) showCustomAlert('Error updating DC Server sheet: ' + err);
+                    })
+                    .updateDcServerData(dcServerList);
+            }
+        }
+
+        function loadDcServerFromSheet() {
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run
+                    .withSuccessHandler(data => {
+                        dcServerList = Array.isArray(data) ? data : [];
+                        renderDcServerTable();
+                        updateDcServerMetrics();
+                    })
+                    .getDcServerData();
+            } else {
+                renderDcServerTable();
+                updateDcServerMetrics();
+            }
+        }
+
+        function saveNewDcRack() {
+            const zone = document.getElementById('newDcZone').value;
+            const rack = document.getElementById('newDcRack').value.trim();
+            const equipment = document.getElementById('newDcEquipment').value.trim() || 'DC RACK';
+            const pps = document.getElementById('newDcPps').value.trim() || 'PPS1';
+            const line = document.getElementById('newDcLine').value;
+            const ecb = document.getElementById('newDcEcb').value.trim() || 'ECB: 2x20AT, 2P';
+
+            if (!rack) {
+                showCustomAlert('Please enter a Rack name (e.g. RACK-J).');
+                return;
+            }
+
+            const maxId = dcServerList.reduce((max, item) => Math.max(max, item.id || 0), 0);
+            dcServerList.push({
+                id: maxId + 1,
+                zone,
+                rack,
+                equipment,
+                pps,
+                ecb,
+                line,
+                active: true
+            });
+
+            closeAddDcRackModal();
+            renderDcServerTable();
+            updateDcServerMetrics();
+            saveDcServerToSheet(true);
+        }
+
+        function toggleDcRackActive(id) {
+            const item = dcServerList.find(r => r.id === id);
+            if (item) {
+                item.active = !item.active;
+                renderDcServerTable();
+                updateDcServerMetrics();
+                saveDcServerToSheet(false);
+            }
+        }
+
+        function updateDcServerMetrics() {
+            const total = dcServerList.length;
+            const line1 = dcServerList.filter(r => r.line === 'LINE-1').length;
+            const line2 = dcServerList.filter(r => r.line === 'LINE-2').length;
+            const line3 = dcServerList.filter(r => r.line === 'LINE-3').length;
+            const activeCount = dcServerList.filter(r => r.active).length;
+
+            document.getElementById('dcStatTotal').innerText = total;
+            document.getElementById('dcStatLine1').innerText = line1;
+            document.getElementById('dcStatLine2').innerText = line2;
+            document.getElementById('dcStatLine3').innerText = line3;
+            document.getElementById('dcStatPps').innerText = activeCount;
+        }
+
+        function renderDcServerTable() {
+            const tbody = document.getElementById('dcServerTableBody');
+            if (!tbody) return;
+
+            const searchVal = (document.getElementById('dcSearchInput')?.value || '').toLowerCase();
+            const zoneVal = document.getElementById('dcFilterZone')?.value || 'ALL';
+            const lineVal = document.getElementById('dcFilterLine')?.value || 'ALL';
+            const ppsVal = document.getElementById('dcFilterPps')?.value || 'ALL';
+
+            tbody.innerHTML = '';
+
+            const filtered = dcServerList.filter(row => {
+                const matchesSearch =
+                    row.zone.toLowerCase().includes(searchVal) ||
+                    row.rack.toLowerCase().includes(searchVal) ||
+                    row.equipment.toLowerCase().includes(searchVal) ||
+                    row.pps.toLowerCase().includes(searchVal) ||
+                    row.line.toLowerCase().includes(searchVal) ||
+                    row.ecb.toLowerCase().includes(searchVal);
+
+                const matchesZone = (zoneVal === 'ALL' || row.zone === zoneVal);
+                const matchesLine = (lineVal === 'ALL' || row.line === lineVal);
+
+                let matchesPps = true;
+                if (ppsVal === 'PPS1') matchesPps = row.pps.includes('PPS1');
+                else if (ppsVal === 'PPS2') matchesPps = row.pps.includes('PPS2');
+                else if (ppsVal === 'PPS3 / PPS4') matchesPps = row.pps.includes('PPS3') || row.pps.includes('PPS4');
+
+                return matchesSearch && matchesZone && matchesLine && matchesPps;
+            });
+
+            filtered.forEach(row => {
+                const zoneStyle = getZoneStyle(row.zone);
+                let lineBadge = 'bg-slate-800 text-slate-300 border border-slate-600';
+                if (row.line === 'LINE-1') lineBadge = 'bg-cyan-950/80 text-cyan-300 border border-cyan-700';
+                else if (row.line === 'LINE-2') lineBadge = 'bg-emerald-950/80 text-emerald-300 border border-emerald-700';
+                else if (row.line === 'LINE-3') lineBadge = 'bg-amber-950/80 text-amber-300 border border-amber-700';
+                else if (row.line.includes('PPS4-1')) lineBadge = 'bg-violet-950/80 text-violet-300 border border-violet-700';
+
+                const tr = document.createElement('tr');
+                tr.className = `${zoneStyle.rowTint} transition text-slate-200 border-b border-slate-700/40 ${row.active ? '' : 'opacity-50'}`;
+                tr.innerHTML = `
+                    <td class="py-3 px-4">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold ${zoneStyle.badge}">
+                            <span class="w-2 h-2 rounded-full ${zoneStyle.dot}"></span>
+                            <span>${row.zone}</span>
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 font-bold text-white border-l border-slate-700/60">${row.rack}</td>
+                    <td class="py-3 px-4 text-slate-200 border-l border-slate-700/60">${row.equipment}</td>
+                    <td class="py-3 px-4 font-mono text-xs text-cyan-300 border-l border-slate-700/60">${row.pps}</td>
+                    <td class="py-3 px-4 text-xs text-slate-300 border-l border-slate-700/60">${row.ecb}</td>
+                    <td class="py-3 px-4 border-l border-slate-700/60">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${lineBadge}">${row.line}</span>
+                    </td>
+                    <td class="py-3 px-4 text-center border-l border-slate-700/60">
+                        <input type="checkbox" ${row.active ? 'checked' : ''} onchange="toggleDcRackActive(${row.id})" class="w-4 h-4 accent-cyan-500 cursor-pointer rounded">
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        // ==================== EQUIPMENT MONITOR LOGIC ====================
+        function initData() {
+            updatePowerBreakerUI();
+            refreshDataFromSheet();
+            loadDcServerFromSheet();
+            updateDiagSystem();
+        }
+
+        function refreshDataFromSheet() {
+            document.getElementById('loadingSpinner').classList.remove('hidden');
+            const icon = document.getElementById('refreshIcon');
+            if (icon) icon.classList.add('animate-spin');
+
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run
+                    .withSuccessHandler(data => {
+                        equipmentList = data;
+                        deletedItems = [];
+                        document.getElementById('loadingSpinner').classList.add('hidden');
+                        if (icon) icon.classList.remove('animate-spin');
+                        renderTable();
+                        updateMetrics();
+                    })
+                    .getSheetData();
+                loadDcServerFromSheet();
+            } else {
+                deletedItems = [];
+                document.getElementById('loadingSpinner').classList.add('hidden');
+                if (icon) icon.classList.remove('animate-spin');
+                renderTable();
+            }
+        }
+
+        function pushUpdatesToSheet() {
+            handleUpdateButtonClick();
+        }
+
+        // Counts active (online) power sources for live status calculation
+        function countActivePowerSources(item) {
+            return ((item.ups1 && powerSourcesOnline.ups1) ? 1 : 0) +
+                   ((item.ups2 && powerSourcesOnline.ups2) ? 1 : 0) +
+                   ((item.dcSubrackA && powerSourcesOnline.dcSubrackA) ? 1 : 0) +
+                   ((item.dcSubrackB && powerSourcesOnline.dcSubrackB) ? 1 : 0);
+        }
+
+        // Counts configured (checked) power sources for the 2-feed wiring limit
+        function countConfiguredPowerSources(item) {
+            return (item.ups1 ? 1 : 0) + (item.ups2 ? 1 : 0) + (item.dcSubrackA ? 1 : 0) + (item.dcSubrackB ? 1 : 0);
+        }
+
+        function calculateStatus(item) {
+            const acCount = ((item.ups1 && powerSourcesOnline.ups1) ? 1 : 0) +
+                            ((item.ups2 && powerSourcesOnline.ups2) ? 1 : 0);
+            const dcCount = ((item.dcSubrackA && powerSourcesOnline.dcSubrackA) ? 1 : 0) +
+                            ((item.dcSubrackB && powerSourcesOnline.dcSubrackB) ? 1 : 0);
+
+            if (acCount === 0 && dcCount === 0) return "System Down";
+            if (dcCount === 2 && acCount === 0) return "DC Dual";
+            if (acCount === 2 && dcCount === 0) return "AC Dual";
+            if (acCount >= 1 && dcCount >= 1) return "DUAL AC/DC";
+            if (dcCount === 1 && acCount === 0) return "DC Only";
+            if (acCount === 1 && dcCount === 0) return "AC Only";
+
+            return "System Down";
+        }
+
+        function updateMetrics() {
+            let dcCount = 0, acCount = 0, dualCount = 0, singleCount = 0, downCount = 0;
+
+            equipmentList.forEach(item => {
+                const status = calculateStatus(item);
+                if (status === "DC Dual") dcCount++;
+                else if (status === "AC Dual") acCount++;
+                else if (status === "DUAL AC/DC") dualCount++;
+                else if (status === "DC Only" || status === "AC Only") singleCount++;
+                else if (status === "System Down") downCount++;
+            });
+
+            document.getElementById('statTotal').innerText = equipmentList.length;
+            document.getElementById('statDC').innerText = dcCount;
+            document.getElementById('statAC').innerText = acCount;
+            document.getElementById('statDual').innerText = dualCount;
+            document.getElementById('statSingle').innerText = singleCount;
+            document.getElementById('statDown').innerText = downCount;
+        }
+
+        function toggleSource(id, field) {
+            const item = equipmentList.find(e => e.id === id);
+            if (item) {
+                if (!item[field]) {
+                    if (countConfiguredPowerSources(item) >= 2) {
+                        showCustomAlert("Maximum of 2 power sources allowed per equipment!");
+                        renderTable();
+                        return;
+                    }
+                }
+                item[field] = !item[field];
+                renderTable();
+                updateMetrics();
+            }
+        }
+
+        function deleteItem(id) {
+            const item = equipmentList.find(e => e.id === id);
+            if (!item) return;
+
+            if (!deletedItems.some(n => n.toLowerCase() === item.name.toLowerCase())) {
+                deletedItems.push(item.name);
+            }
+
+            equipmentList = equipmentList.filter(e => e.id !== id);
+            renderTable();
+            updateMetrics();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('equipmentTableBody');
+            const searchVal = document.getElementById('searchInput').value.toLowerCase();
+            const filterStatus = document.getElementById('filterStatus').value;
+            const filterSource = document.getElementById('filterSource').value;
+
+            tbody.innerHTML = '';
+
+            const filtered = equipmentList.filter(item => {
+                const currentStatus = calculateStatus(item);
+                const matchesSearch = item.name.toLowerCase().includes(searchVal);
+                const matchesStatus = (filterStatus === 'ALL' || currentStatus === filterStatus);
+                const matchesSource = (filterSource === 'ALL' || !!item[filterSource]);
+
+                return matchesSearch && matchesStatus && matchesSource;
+            });
+
+            if (filtered.length === 0 && equipmentList.length > 0) {
+                document.getElementById('noResults').classList.remove('hidden');
+            } else {
+                document.getElementById('noResults').classList.add('hidden');
+            }
+
+            filtered.forEach(item => {
+                const status = calculateStatus(item);
+                const activeCount = countActivePowerSources(item);
+                let nameClass = "text-slate-100";
+                if (status === "System Down") {
+                    nameClass = "bg-red-950/80 text-red-300 border border-red-700/60 rounded px-2 py-1 font-bold";
+                } else if (activeCount === 1) {
+                    nameClass = "bg-single-power-highlight rounded px-2 py-1";
+                }
+
+                let badgeClass = "status-badge-ac", badgeIcon = "check-circle";
+                if (status === "DC Dual") { badgeClass = "status-badge-dc"; badgeIcon = "zap"; }
+                else if (status === "AC Dual") { badgeClass = "status-badge-ac"; badgeIcon = "cpu"; }
+                else if (status === "DUAL AC/DC") { badgeClass = "status-badge-dual"; badgeIcon = "layers"; }
+                else if (status === "DC Only") { badgeClass = "status-badge-dc-only"; badgeIcon = "alert-triangle"; }
+                else if (status === "AC Only") { badgeClass = "status-badge-ac-only"; badgeIcon = "alert-triangle"; }
+                else if (status === "System Down") { badgeClass = "status-badge-down"; badgeIcon = "x-circle"; }
+
+                const cellStyle = (sourceKey) => powerSourcesOnline[sourceKey]
+                    ? "py-3 px-3 text-center border-l border-slate-700/60"
+                    : "py-3 px-3 text-center border-l border-slate-700/60 bg-red-950/25 opacity-55";
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-700/30 transition text-slate-200 border-b border-slate-700/40";
+                
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-medium"><span class="${nameClass}">${item.name}</span></td>
+                    <td class="${cellStyle('ups1')}">
+                        <input type="checkbox" ${item.ups1 ? 'checked' : ''} onchange="toggleSource(${item.id}, 'ups1')" class="w-4 h-4 accent-indigo-500 cursor-pointer rounded">
+                    </td>
+                    <td class="${cellStyle('ups2')}">
+                        <input type="checkbox" ${item.ups2 ? 'checked' : ''} onchange="toggleSource(${item.id}, 'ups2')" class="w-4 h-4 accent-indigo-500 cursor-pointer rounded">
+                    </td>
+                    <td class="${cellStyle('dcSubrackA')}">
+                        <input type="checkbox" ${item.dcSubrackA ? 'checked' : ''} onchange="toggleSource(${item.id}, 'dcSubrackA')" class="w-4 h-4 accent-cyan-500 cursor-pointer rounded">
+                    </td>
+                    <td class="${cellStyle('dcSubrackB')}">
+                        <input type="checkbox" ${item.dcSubrackB ? 'checked' : ''} onchange="toggleSource(${item.id}, 'dcSubrackB')" class="w-4 h-4 accent-cyan-500 cursor-pointer rounded">
+                    </td>
+                    <td class="py-3 px-4 text-center border-l border-slate-700/60">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${badgeClass}">
+                            <i data-lucide="${badgeIcon}" class="w-3.5 h-3.5"></i>
+                            <span>${status}</span>
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-right">
+                        <button onclick="deleteItem(${item.id})" class="text-slate-400 hover:text-red-400 transition p-1">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function exportCSV() {
+            const isDcTabVisible = !document.getElementById('tab-content-dc-server').classList.contains('hidden');
+            if (isDcTabVisible) {
+                let csv = 'ZONE,RACK,Equipment / Load,PPS Breaker,ECB Rating,Line,Active\n';
+                dcServerList.forEach(row => {
+                    csv += `"${row.zone}","${row.rack}","${row.equipment.replace(/"/g, '""')}","${row.pps}","${row.ecb}","${row.line}",${row.active}\n`;
+                });
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `dc_server_pps_line_rack_${new Date().toISOString().slice(0,10)}.csv`;
+                a.click();
+                return;
+            }
+
+            let csv = 'Equipment Name,UPS 1,UPS 2,DC Subrack A,DC Subrack B,Status\n';
+            equipmentList.forEach(item => {
+                const status = calculateStatus(item);
+                csv += `"${item.name.replace(/"/g, '""')}",${item.ups1},${item.ups2},${item.dcSubrackA},${item.dcSubrackB},"${status}"\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `server_room_equipment_power_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+        }
+
+        // ==================== POWER DIAGRAM LOGIC ====================
+        const diagState = {
+            grid: true,
+            genset: false,
+            solar: true,
+            inverter: true,
+            ups1: true,
+            ups2: true
+        };
+
+        function toggleDiagSource(source) {
+            if (source === 'grid') {
+                diagState.grid = !diagState.grid;
+                diagState.genset = !diagState.grid;
+            } else if (source === 'genset') {
+                diagState.genset = !diagState.genset;
+                if (diagState.genset) {
+                    diagState.grid = false;
+                }
+            } else {
+                diagState[source] = !diagState[source];
+            }
+
+            updateDiagSystem();
+        }
+
+        function resetDiagSystem() {
+            diagState.grid = true;
+            diagState.genset = false;
+            diagState.solar = true;
+            diagState.inverter = true;
+            diagState.ups1 = true;
+            diagState.ups2 = true;
+            updateDiagSystem();
+        }
+
+        function updateDiagSystem() {
+            updateDiagButton('toggle-grid', diagState.grid, 'GRID: ON', 'GRID: OFF', 'emerald');
+            updateDiagButton('toggle-genset', diagState.genset, 'GENSET: RUNNING', 'GENSET: OFF', 'amber');
+            updateDiagButton('toggle-solar', diagState.solar, 'SOLAR: ACTIVE', 'SOLAR: OFF', 'amber');
+            updateDiagButton('toggle-inverter', diagState.inverter, 'INVERTERS: ON', 'INVERTERS: OFF', 'emerald');
+            updateDiagButton('toggle-ups1', diagState.ups1, 'UPS 1: ON', 'UPS 1: OFF', 'emerald');
+            updateDiagButton('toggle-ups2', diagState.ups2, 'UPS 2: ON', 'UPS 2: OFF', 'emerald');
+
+            const isGridActive = diagState.grid;
+            const isGensetActive = diagState.genset;
+            const isSolarActive = diagState.solar;
+            const isInverterActive = diagState.inverter;
+
+            const isSolarOrInverterOff = !isSolarActive || !isInverterActive;
+
+            setLineDisplay('flow-outlets-green', isGridActive);
+            setLineDisplay('flow-outlets-red', isGensetActive);
+            setLineDisplay('flow-genset', isGensetActive);
+
+            setLineDisplay('flow-ats1-green', isGridActive);
+            setLineDisplay('flow-ats2-green', isGridActive);
+
+            setLineDisplay('flow-ats1-red', !isGridActive && isSolarActive && isInverterActive);
+            setLineDisplay('flow-ats2-red', !isGridActive && isSolarActive && isInverterActive);
+
+            setLineDisplay('flow-solar-top', isSolarActive && isInverterActive);
+            setLineDisplay('flow-solar-bot', isSolarActive && isInverterActive);
+
+            const orangeDrainColor = '#f97316';
+            const redDefaultColor = '#ef4444';
+
+            setLineColor('line-genset', isGensetActive ? orangeDrainColor : redDefaultColor);
+
+            const ups1Color = (!diagState.ups1 || isSolarOrInverterOff) ? orangeDrainColor : redDefaultColor;
+            setLineColor('line-ups1-1', ups1Color);
+            setLineColor('line-ups1-2', ups1Color);
+            setLineColor('line-ups1-3', ups1Color);
+            setLineDisplay('flow-ups1-1', diagState.ups1);
+            setLineDisplay('flow-ups1-2', diagState.ups1);
+            setLineDisplay('flow-ups1-3', diagState.ups1);
+
+            const ups2Color = (!diagState.ups2 || isSolarOrInverterOff) ? orangeDrainColor : redDefaultColor;
+            setLineColor('line-ups2-1', ups2Color);
+            setLineColor('line-ups2-2', ups2Color);
+            setLineColor('line-ups2-3', ups2Color);
+            setLineDisplay('flow-ups2-1', diagState.ups2);
+            setLineDisplay('flow-ups2-2', diagState.ups2);
+            setLineDisplay('flow-ups2-3', diagState.ups2);
+
+            setNodeFill('rect-ups1', (isSolarOrInverterOff || !diagState.ups1) ? '#ffedd5' : '#e2e8f0', (isSolarOrInverterOff || !diagState.ups1) ? orangeDrainColor : '#cbd5e1');
+            setNodeFill('rect-ups2', (isSolarOrInverterOff || !diagState.ups2) ? '#ffedd5' : '#e2e8f0', (isSolarOrInverterOff || !diagState.ups2) ? orangeDrainColor : '#cbd5e1');
+            setNodeFill('rect-battery', (isSolarOrInverterOff || !diagState.grid) ? '#ffedd5' : '#e2e8f0', (isSolarOrInverterOff || !diagState.grid) ? orangeDrainColor : '#cbd5e1');
+            setNodeFill('rect-genset', isGensetActive ? '#ffedd5' : '#e2e8f0', isGensetActive ? orangeDrainColor : '#cbd5e1');
+
+            setNodeFill('rect-inv1', isInverterActive ? '#e2e8f0' : '#fecaca', isInverterActive ? '#cbd5e1' : '#ef4444');
+            setNodeFill('rect-inv2', isInverterActive ? '#e2e8f0' : '#fecaca', isInverterActive ? '#cbd5e1' : '#ef4444');
+            setNodeFill('rect-solar', isSolarActive ? '#e2e8f0' : '#fecaca', isSolarActive ? '#cbd5e1' : '#ef4444');
+
+            const batteryStatus = document.getElementById('status-battery');
+            if (isSolarOrInverterOff) {
+                batteryStatus.textContent = 'DRAINING (Solar/Inverter Offline - Orange Mode)';
+                batteryStatus.className = 'font-semibold text-orange-400 animate-pulse';
+            } else if (!diagState.grid && diagState.genset) {
+                batteryStatus.textContent = 'DRAINING (Emergency Genset Active)';
+                batteryStatus.className = 'font-semibold text-amber-400 animate-pulse';
+            } else {
+                batteryStatus.textContent = 'CHARGING / STANDBY (Grid Active)';
+                batteryStatus.className = 'font-semibold text-emerald-400';
+            }
+
+            document.getElementById('status-grid').textContent = diagState.grid ? 'ONLINE (Grid Active)' : 'OFFLINE';
+            document.getElementById('status-grid').className = diagState.grid ? 'font-semibold text-emerald-400' : 'font-semibold text-red-400';
+
+            document.getElementById('status-genset').textContent = diagState.genset ? 'RUNNING (Supplying Power)' : 'OFF (Standby)';
+            document.getElementById('status-genset').className = diagState.genset ? 'font-semibold text-amber-400' : 'font-semibold text-slate-400';
+
+            document.getElementById('status-ats').textContent = diagState.grid ? 'GRID (Utility Feed)' : 'SOLAR / BATTERY (Backup Routing)';
+            document.getElementById('status-ats').className = diagState.grid ? 'font-semibold text-emerald-400' : 'font-semibold text-amber-400';
+        }
+
+        function setLineDisplay(id, active) {
+            const el = document.getElementById(id);
+            if (el) el.style.display = active ? 'block' : 'none';
+        }
+
+        function setLineColor(id, color) {
+            const el = document.getElementById(id);
+            if (el) el.setAttribute('stroke', color);
+        }
+
+        function setNodeFill(id, fillColor, strokeColor) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.setAttribute('fill', fillColor);
+                el.setAttribute('stroke', strokeColor);
+            }
+        }
+
+        function updateDiagButton(id, isActive, activeText, inactiveText, color) {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            const dot = btn.querySelector('span:first-child');
+            const text = btn.querySelector('span:last-child');
+
+            if (isActive) {
+                btn.className = `px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition bg-${color}-950/40 border-${color}-500 text-${color}-400`;
+                dot.className = `w-2.5 h-2.5 rounded-full bg-${color}-400 animate-pulse`;
+                text.textContent = activeText;
+            } else {
+                btn.className = 'px-3.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition bg-slate-900 border-slate-700 text-slate-400';
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-600';
+                text.textContent = inactiveText;
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', initData);
+    </script>
+</body>
+</html>
